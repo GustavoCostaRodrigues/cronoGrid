@@ -1,0 +1,169 @@
+/* ============================================================================
+   Modern Swiss Clean — Design System Tokens (Zinc Neutral + White Label Accent)
+   Zero hardcoded hex values in components; Light & Dark themes via [data-theme]
+   ============================================================================ */
+
+:root,
+[data-theme='light'] {
+  /* Surfaces */
+  --page-bg: #fafafa;
+  --sidebar-bg: #ffffff;
+  --card-bg: #ffffff;
+  --surface-elevated: #ffffff;
+  --subtle-fill: #f4f4f5;
+  --row-hover: #f4f4f5;
+  --modal-overlay: rgba(9, 9, 11, 0.48);
+
+  /* Hairlines & Borders (always 1px) */
+  --control-stroke: #e4e4e7;
+  --border-strong: #d4d4d8;
+
+  /* Typography */
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --empty-value: #a1a1aa;
+
+  /* Actions (White Label adaptable) */
+  --primary-action: #046c55;
+  --primary-action-hover: #035946;
+  --primary-action-text: #ffffff;
+  --primary-action-ring: rgba(4, 108, 85, 0.18);
+
+  --neutral-btn-bg: #ffffff;
+  --neutral-btn-stroke: #e4e4e7;
+  --neutral-btn-hover-bg: #f4f4f5;
+
+  --danger-action: #b91c1c;
+  --danger-action-hover: #991b1b;
+  --danger-action-text: #ffffff;
+
+  --swiss-ink: #09090b;
+  --swiss-ink-text: #fafafa;
+
+  /* Semantic Status Trios (bg + 1px stroke + high-contrast text) */
+  --status-success-bg: #ecfdf5;
+  --status-success-stroke: #a7f3d0;
+  --status-success-text: #047857;
+  --live-dot: #10b981;
+
+  --status-warning-bg: #fffbeb;
+  --status-warning-stroke: #fde68a;
+  --status-warning-text: #b45309;
+
+  --status-danger-bg: #fef2f2;
+  --status-danger-stroke: #fecaca;
+  --status-danger-text: #b91c1c;
+  --danger-dot: #ef4444;
+
+  --status-info-bg: #ecfdf5;
+  --status-info-stroke: #a7f3d0;
+  --status-info-text: #046c55;
+
+  /* Skeleton */
+  --skeleton-base: #e4e4e7;
+  --skeleton-subtle: #f4f4f5;
+
+  /* Compatibility aliases for auth module */
+  --surface-canvas: var(--page-bg);
+  --surface-card: var(--card-bg);
+  --surface-subtle: var(--subtle-fill);
+  --border-default: var(--control-stroke);
+  --border-subtle: var(--control-stroke);
+  --accent-primary: var(--primary-action);
+  --accent-primary-hover: var(--primary-action-hover);
+  --accent-primary-soft: var(--status-info-bg);
+  --accent-primary-ring: var(--primary-action-ring);
+  --status-success: var(--status-success-text);
+  --status-success-border: var(--status-success-stroke);
+  --status-danger: var(--status-danger-text);
+  --status-danger-border: var(--status-danger-stroke);
+
+  /* Typography Families */
+  --font-sans: 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Consolas', 'Cascadia Mono', 'SFMono-Regular', ui-monospace, monospace;
+
+  /* Geometry / Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+}
+
+[data-theme='dark'] {
+  /* Surfaces */
+  --page-bg: #09090b;
+  --sidebar-bg: #0c0c0e;
+  --card-bg: #111114;
+  --surface-elevated: #16161a;
+  --subtle-fill: #18181b;
+  --row-hover: #18181b;
+  --modal-overlay: rgba(0, 0, 0, 0.74);
+
+  /* Hairlines & Borders */
+  --control-stroke: #27272a;
+  --border-strong: #3f3f46;
+
+  /* Typography */
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --empty-value: #52525b;
+
+  /* Actions */
+  --primary-action: #059669;
+  --primary-action-hover: #10b981;
+  --primary-action-text: #ffffff;
+  --primary-action-ring: rgba(5, 150, 105, 0.28);
+
+  --neutral-btn-bg: #111114;
+  --neutral-btn-stroke: #27272a;
+  --neutral-btn-hover-bg: #18181b;
+
+  --danger-action: #dc2626;
+  --danger-action-hover: #ef4444;
+  --danger-action-text: #ffffff;
+
+  --swiss-ink: #fafafa;
+  --swiss-ink-text: #09090b;
+
+  /* Semantic Status Trios */
+  --status-success-bg: rgba(16, 185, 129, 0.12);
+  --status-success-stroke: rgba(16, 185, 129, 0.3);
+  --status-success-text: #34d399;
+  --live-dot: #34d399;
+
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-stroke: rgba(245, 158, 11, 0.3);
+  --status-warning-text: #fbbf24;
+
+  --status-danger-bg: rgba(239, 68, 68, 0.12);
+  --status-danger-stroke: rgba(239, 68, 68, 0.32);
+  --status-danger-text: #f87171;
+  --danger-dot: #f87171;
+
+  --status-info-bg: rgba(5, 150, 105, 0.14);
+  --status-info-stroke: rgba(16, 185, 129, 0.32);
+  --status-info-text: #34d399;
+
+  /* Skeleton */
+  --skeleton-base: #27272a;
+  --skeleton-subtle: #18181b;
+
+  /* Compatibility aliases */
+  --surface-canvas: var(--page-bg);
+  --surface-card: var(--card-bg);
+  --surface-subtle: var(--subtle-fill);
+  --border-default: var(--control-stroke);
+  --border-subtle: var(--control-stroke);
+  --accent-primary: var(--primary-action);
+  --accent-primary-hover: var(--primary-action-hover);
+  --accent-primary-soft: var(--status-info-bg);
+  --accent-primary-ring: var(--primary-action-ring);
+  --status-success: var(--status-success-text);
+  --status-success-border: var(--status-success-stroke);
+  --status-danger: var(--status-danger-text);
+  --status-danger-border: var(--status-danger-stroke);
+}

@@ -1,0 +1,27 @@
+# Segredos / Variáveis de ambiente (NUNCA versionar)
+.env
+.env.*
+**/.env
+**/.env.*
+!*.env.example
+!**/.env.example
+
+# .NET
+api/**/bin/
+api/**/obj/
+api/**/.vs/
+
+# Frontend
+front/node_modules/
+front/dist/
+front/src-tauri/target/
+
+# Python solver
+solver/.venv/
+solver/__pycache__/
+*.pyc
+
+# General
+.DS_Store
+*.user
+*.suo

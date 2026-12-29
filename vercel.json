@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "regions": ["gru1"],
+  "builds": [
+    {
+      "src": "Dockerfile",
+      "use": "@vercel/container",
+      "config": {
+        "memory": 1024
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "Dockerfile"
+    }
+  ]
+}

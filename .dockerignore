@@ -1,0 +1,19 @@
+# Não enviar segredos, frontend ou artefatos locais para o contexto Docker da API
+.git
+.gitignore
+.env
+.env.*
+**/.env
+**/.env.*
+
+front/
+solver/.venv/
+solver/__pycache__/
+**/*.pyc
+
+api/**/bin/
+api/**/obj/
+api/**/.vs/
+*.user
+*.suo
+.DS_Store
