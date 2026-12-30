@@ -59,3 +59,19 @@ public sealed record TeacherChangeRequestDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset? ReviewedAt
 );
+
+public sealed record TeacherTimetableLessonDto(
+    Guid ClassGroupId,
+    string ClassGroupName,
+    Guid SubjectId,
+    string SubjectName,
+    string SubjectCode,
+    int DayOfWeek,
+    int PeriodIndex,
+    string StartTime,
+    string EndTime
+);
+
+public sealed record TeacherTimetableResponse(
+    IReadOnlyList<TeacherTimetableLessonDto> Lessons
+);

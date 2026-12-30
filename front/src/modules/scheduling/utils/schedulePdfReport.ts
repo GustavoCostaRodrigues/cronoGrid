@@ -1,5 +1,10 @@
 import { jsPDF } from 'jspdf';
 import appLogo from '@/assets/app-logo.png';
+import {
+  SUBJECT_PASTEL_PALETTE,
+  buildSubjectColorIndexMap,
+  type SubjectPastelTheme,
+} from '@/modules/scheduling/utils/subjectPastelPalette';
 import type {
   ClassDayScheduleInfo,
   ClassGroupDetail,
@@ -34,6 +39,25 @@ const PALETTE = {
   warnStroke: [253, 230, 138] as const,
   warnText: [180, 83, 9] as const,
 };
+
+function buildSubjectColorMap(items: PdfScheduleInput[]): Map<string, SubjectPastelTheme> {
+  const list: Array<{ subjectId: string; subjectName: string }> = [];
+  for (const item of items) {
+    for (const sub of item.schedule.subjects) {
+      list.push({ subjectId: sub.subjectId, subjectName: sub.subjectName });
+    }
+    for (const entry of item.schedule.entries) {
+      list.push({ subjectId: entry.subjectId, subjectName: entry.subjectName });
+    }
+  }
+
+  const indexMap = buildSubjectColorIndexMap(list);
+  const colorMap = new Map<string, SubjectPastelTheme>();
+  indexMap.forEach((idx, subjectId) => {
+    colorMap.set(subjectId, SUBJECT_PASTEL_PALETTE[idx]);
+  });
+  return colorMap;
+}
 
 type TimelineItem =
   | {
@@ -181,6 +205,7 @@ export async function exportClassSchedulesPdf(options: {
   });
 
   const logoDataUrl = await loadLogoDataUrl();
+  const subjectColorMap = buildSubjectColorMap(items);
   const emittedAt = new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
     month: '2-digit',
@@ -229,40 +254,11 @@ export async function exportClassSchedulesPdf(options: {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16.5);
     doc.setTextColor(...PALETTE.textPrimary);
-    doc.text(fitText(doc, schedule.classGroupName, 145), titleLeftX, headerTop + 10.8);
-
-    // Cartão resumo à direita do cabeçalho
-    const metaCardW = 94;
-    const metaCardH = 13.5;
-    const metaCardX = pageW - marginX - metaCardW;
-    const metaCardY = headerTop - 0.5;
-
-    doc.setFillColor(...PALETTE.subtleFill);
-    doc.setDrawColor(...PALETTE.stroke);
-    doc.setLineWidth(0.3);
-    doc.roundedRect(metaCardX, metaCardY, metaCardW, metaCardH, 1.8, 1.8, 'FD');
-
-    const extraordinaryDays = Array.from(dayInfoMap.values()).filter((d) => d.isExtraordinary);
-
-    doc.setFont('courier', 'bold');
-    doc.setFontSize(8.2);
-    doc.setTextColor(...PALETTE.textPrimary);
     doc.text(
-      `Turno ${defaultStart}-${defaultEnd}  |  Aula ${defaultDur} min`,
-      metaCardX + 4,
-      metaCardY + 5.2,
+      fitText(doc, schedule.classGroupName, contentW - (titleLeftX - marginX)),
+      titleLeftX,
+      headerTop + 10.8,
     );
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(...PALETTE.textSecondary);
-    const secondLine =
-      extraordinaryDays.length > 0
-        ? `${schedule.entries.length} aulas/sem · ${schedule.subjects.length} disc. · Extraord.: ${extraordinaryDays
-            .map((d) => (DAY_SHORT[d.dayOfWeek] ?? '').slice(0, 3))
-            .join(', ')}`
-        : `${schedule.entries.length} aulas/semana  ·  ${schedule.subjects.length} disciplinas`;
-    doc.text(fitText(doc, secondLine, metaCardW - 8), metaCardX + 4, metaCardY + 10.5);
 
     // Hairline de separação + detalhe arquitetural Verde Jade
     const dividerY = 26.5;
@@ -462,9 +458,16 @@ export async function exportClassSchedulesPdf(options: {
         const innerW = colW - padX - 3.2;
 
         if (entry) {
-          // Filete lateral esquerdo Verde Jade (3px equivalente)
-          doc.setFillColor(...PALETTE.primary);
-          doc.rect(colX + 0.25, cursorY + 2.2, 0.95, slotH - 4.4, 'F');
+          const subjectTheme =
+            subjectColorMap.get(entry.subjectId) ?? SUBJECT_PASTEL_PALETTE[0];
+
+          // Fundo pastel suave exclusivo da disciplina
+          doc.setFillColor(...subjectTheme.bg);
+          doc.roundedRect(colX + 0.55, cursorY + 0.45, colW - 1.1, slotH - 0.9, 1.0, 1.0, 'F');
+
+          // Filete lateral esquerdo na cor de destaque da disciplina
+          doc.setFillColor(...subjectTheme.accent);
+          doc.rect(colX + 0.65, cursorY + 2.0, 0.95, slotH - 4.0, 'F');
 
           // Linha 1: horário em Consolas + sigla/EXTRA
           const line1Y = cursorY + Math.min(4.8, slotH * 0.26);
@@ -486,9 +489,9 @@ export async function exportClassSchedulesPdf(options: {
             doc.setDrawColor(...PALETTE.warnStroke);
             doc.setTextColor(...PALETTE.warnText);
           } else {
-            doc.setFillColor(...PALETTE.infoBg);
-            doc.setDrawColor(...PALETTE.infoStroke);
-            doc.setTextColor(...PALETTE.primary);
+            doc.setFillColor(...PALETTE.pageBg);
+            doc.setDrawColor(...subjectTheme.pillStroke);
+            doc.setTextColor(...subjectTheme.accent);
           }
           doc.setLineWidth(0.2);
           doc.roundedRect(badgeX, badgeY, badgeW, 3.8, 0.7, 0.7, 'FD');

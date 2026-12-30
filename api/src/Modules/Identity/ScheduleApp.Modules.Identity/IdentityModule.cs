@@ -97,6 +97,20 @@ public sealed class IdentityModule : IModule
             CancellationToken ct) =>
             ToHttpResult(await svc.CreateDirectorInviteAsync(ctx, schoolId, request, ct), StatusCodes.Status201Created));
 
+        var platformInvites = endpoints.MapGroup("/api/v1/platform/director-invites")
+            .WithTags("Platform Admin")
+            .RequireAuthorization(PolicyNames.PlatformAdminOnly);
+
+        platformInvites.MapGet("/", async (ITenantContext ctx, IPlatformAdminService svc, CancellationToken ct) =>
+            ToHttpResult(await svc.ListDirectorInvitesAsync(ctx, ct), StatusCodes.Status200OK));
+
+        platformInvites.MapDelete("/{inviteId:guid}", async (
+            Guid inviteId,
+            ITenantContext ctx,
+            IPlatformAdminService svc,
+            CancellationToken ct) =>
+            ToHttpResult(await svc.RevokeDirectorInviteAsync(ctx, inviteId, ct), StatusCodes.Status200OK));
+
         // 4. Gestão da Escola (Diretores e Supervisores)
         var school = endpoints.MapGroup("/api/v1/school")
             .WithTags("School Access")

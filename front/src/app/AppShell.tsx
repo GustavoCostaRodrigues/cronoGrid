@@ -6,13 +6,13 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
-  Clock,
   GraduationCap,
   LayoutDashboard,
   Link2,
   LogOut,
   Moon,
   Sun,
+  User,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -44,7 +44,7 @@ export function getNavItemsForRole(isPlatformAdmin: boolean, role: string): NavI
     return [
       { path: '/', label: 'Visão Geral', icon: LayoutDashboard, section: 'Meu Espaço' },
       { path: '/grades', label: 'Grades Horárias', icon: CalendarRange, section: 'Gestão' },
-      { path: '/impedimentos', label: 'Impedimentos', icon: ClipboardCheck, section: 'Gestão' },
+      { path: '/solicitacoes', label: 'Solicitações', icon: ClipboardCheck, section: 'Gestão' },
       { path: '/turmas', label: 'Turmas', icon: GraduationCap, section: 'Gestão' },
       { path: '/materias', label: 'Matérias', icon: BookOpen, section: 'Gestão' },
       { path: '/convites', label: 'Links de Convite', icon: Link2, section: 'Gestão' },
@@ -53,8 +53,7 @@ export function getNavItemsForRole(isPlatformAdmin: boolean, role: string): NavI
   }
 
   return [
-    { path: '/minhas-materias', label: 'Minhas Matérias', icon: BookOpen, section: 'Meu Espaço' },
-    { path: '/impedimentos', label: 'Meus Impedimentos', icon: Clock, section: 'Meu Espaço' },
+    { path: '/', label: 'Meu Perfil', icon: User, section: 'Meu Espaço' },
     { path: '/grades', label: 'Grades Horárias', icon: CalendarRange, section: 'Escola' },
     { path: '/turmas', label: 'Turmas', icon: GraduationCap, section: 'Escola' },
   ];
