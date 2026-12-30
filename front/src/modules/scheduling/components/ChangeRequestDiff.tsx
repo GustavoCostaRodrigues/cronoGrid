@@ -20,11 +20,24 @@ export function formatDaysShort(days?: number[]): string {
 export function getRequestTypeLabel(type: string): string {
   switch (type) {
     case 'COMMITMENT_UPDATE':
-      return 'Alteração de impedimento';
+      return 'Alteração de compromisso';
     case 'COMMITMENT_DELETE':
-      return 'Remoção de impedimento';
+      return 'Remoção de compromisso';
     case 'SUBJECTS_UPDATE':
       return 'Alteração de matérias';
+    default:
+      return type;
+  }
+}
+
+export function getRequestTypeShortTag(type: string): string {
+  switch (type) {
+    case 'COMMITMENT_UPDATE':
+      return 'Compromisso';
+    case 'COMMITMENT_DELETE':
+      return 'Remoção';
+    case 'SUBJECTS_UPDATE':
+      return 'Matérias';
     default:
       return type;
   }
@@ -72,7 +85,7 @@ export function ChangeRequestDiff({ req }: { req: TeacherChangeRequest }) {
     return (
       <div className="swiss-accordion__meta-grid">
         <div className="swiss-accordion__meta-block">
-          <span className="eyebrow">Impedimento a remover</span>
+          <span className="eyebrow">Compromisso a remover</span>
           <span className="swiss-accordion__meta-value" style={{ fontWeight: 600 }}>
             {req.currentData.title ?? '—'}
           </span>
@@ -91,7 +104,7 @@ export function ChangeRequestDiff({ req }: { req: TeacherChangeRequest }) {
   return (
     <div className="swiss-accordion__meta-grid">
       <div className="swiss-accordion__meta-block">
-        <span className="eyebrow">Impedimento atual</span>
+        <span className="eyebrow">Compromisso atual</span>
         <span className="swiss-accordion__meta-value" style={{ fontWeight: 600 }}>
           {req.currentData.title ?? '—'}
         </span>
@@ -102,7 +115,7 @@ export function ChangeRequestDiff({ req }: { req: TeacherChangeRequest }) {
       </div>
 
       <div className="swiss-accordion__meta-block">
-        <span className="eyebrow">Novo impedimento solicitado</span>
+        <span className="eyebrow">Novo compromisso solicitado</span>
         <span className="swiss-accordion__meta-value" style={{ fontWeight: 600 }}>
           {req.proposedData.title ?? '—'}
         </span>

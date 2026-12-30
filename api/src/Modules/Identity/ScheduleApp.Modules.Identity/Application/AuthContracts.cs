@@ -61,6 +61,21 @@ public sealed record CreateDirectorInviteRequest(
     int ExpiresInDays = 7
 );
 
+public sealed record PlatformDirectorInviteAuditDto(
+    Guid Id,
+    Guid TenantId,
+    string SchoolName,
+    string? TargetEmail,
+    int MaxUses,
+    int UsesCount,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset? RevokedAt,
+    bool IsUsable,
+    DateTimeOffset CreatedAt,
+    InviteCreatorDto CreatedBy,
+    IReadOnlyList<InviteUsageDto> Usages
+);
+
 // --- Gestão de Convites e Colaboradores da Escola ---
 public sealed record CreateSchoolInviteRequest(
     string TargetRole, // "SUPERVISOR" ou "TEACHER"

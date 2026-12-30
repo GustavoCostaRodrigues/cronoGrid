@@ -39,6 +39,10 @@ import {
 } from '@/shared/components/SwissPrimitives';
 import { authApi } from '@/modules/identity/services/authApi';
 import { exportClassSchedulesPdf } from '@/modules/scheduling/utils/schedulePdfReport';
+import {
+  buildSubjectColorIndexMap,
+  getSubjectPastelClass,
+} from '@/modules/scheduling/utils/subjectPastelPalette';
 import type {
   ClassDayScheduleInfo,
   ClassGroupDetail,
@@ -53,6 +57,7 @@ interface SchedulesPageProps {
   token: string;
   canManage: boolean;
   schoolName?: string;
+  currentUserId?: string;
   onNavigate?: (path: string) => void;
 }
 
@@ -219,6 +224,7 @@ export function SchedulesPage({
   token,
   canManage,
   schoolName = 'Instituição',
+  currentUserId,
   onNavigate,
 }: SchedulesPageProps) {
   const [classGroups, setClassGroups] = useState<ClassGroupDetail[]>([]);
@@ -529,6 +535,21 @@ export function SchedulesPage({
   const subjectsWithoutTeacher = useMemo(
     () => (scheduleData?.subjects ?? []).filter((s) => s.candidateTeachers.length === 0),
     [scheduleData],
+  );
+
+  const subjectColorIndexMap = useMemo(
+    () =>
+      buildSubjectColorIndexMap([
+        ...(scheduleData?.subjects ?? []).map((s) => ({
+          subjectId: s.subjectId,
+          subjectName: s.subjectName,
+        })),
+        ...draftEntries.map((e) => ({
+          subjectId: e.subjectId,
+          subjectName: e.subjectName,
+        })),
+      ]),
+    [scheduleData, draftEntries],
   );
 
   async function handleGenerate(replaceExisting: boolean) {
@@ -1513,6 +1534,10 @@ export function SchedulesPage({
                             const cellClasses = [
                               'sched-cell',
                               entry ? 'is-filled' : 'is-empty',
+                              entry ? getSubjectPastelClass(entry.subjectId, subjectColorIndexMap) : '',
+                              !canManage && entry && currentUserId && entry.teacherUserId === currentUserId
+                                ? 'sched-cell--teacher-own'
+                                : '',
                               canManage ? 'is-interactive' : '',
                               canManage && entry ? 'is-draggable' : '',
                               isConflict ? 'is-conflict' : '',
@@ -1737,7 +1762,10 @@ export function SchedulesPage({
       {/* Card Sólido Flutuante durante o arraste (100% opaco e integral, sem fantasma) */}
       {dragState && (
         <div
-          className={`sched-drag-floating ${dragState.isConflict ? 'is-conflict' : ''}`}
+          className={`sched-drag-floating ${getSubjectPastelClass(
+            dragState.entry.subjectId,
+            subjectColorIndexMap,
+          )} ${dragState.isConflict ? 'is-conflict' : ''}`}
           style={{
             width: dragState.width,
             height: dragState.height,

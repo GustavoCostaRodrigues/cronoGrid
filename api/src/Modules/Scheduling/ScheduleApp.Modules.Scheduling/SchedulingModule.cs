@@ -55,6 +55,13 @@ public sealed class SchedulingModule : IModule
             ToHttpResult(await svc.SaveManualScheduleAsync(ctx, classGroupId, request, ct)))
             .RequireAuthorization(PolicyNames.TenantManagement);
 
+        // --- Agenda Consolidada do Professor ---
+        group.MapGet("/my-timetable", async (
+            ITenantContext ctx,
+            ITeacherCommitmentsService svc,
+            CancellationToken ct) =>
+            ToHttpResult(await svc.GetMyTimetableAsync(ctx, ct)));
+
         // --- Impedimentos dos Professores ---
         group.MapGet("/commitments", async (
             ITenantContext ctx,

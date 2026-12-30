@@ -169,6 +169,21 @@ export interface SchoolInviteSummary {
   usages: InviteUsage[];
 }
 
+export interface PlatformDirectorInviteAudit {
+  id: string;
+  tenantId: string;
+  schoolName: string;
+  targetEmail: string | null;
+  maxUses: number;
+  usesCount: number;
+  expiresAt: string;
+  revokedAt: string | null;
+  isUsable: boolean;
+  createdAt: string;
+  createdBy: InviteCreator;
+  usages: InviteUsage[];
+}
+
 export interface SchoolMember {
   memberId: string;
   userId: string;
@@ -311,4 +326,20 @@ export interface TeacherChangeRequest {
   reviewNotes: string | null;
   createdAt: string;
   reviewedAt: string | null;
+}
+
+export interface TeacherTimetableLesson {
+  classGroupId: string;
+  classGroupName: string;
+  subjectId: string;
+  subjectName: string;
+  subjectCode: string;
+  dayOfWeek: number;
+  periodIndex: number;
+  startTime: string;
+  endTime: string;
+}
+
+export interface TeacherTimetableResponse {
+  lessons: TeacherTimetableLesson[];
 }

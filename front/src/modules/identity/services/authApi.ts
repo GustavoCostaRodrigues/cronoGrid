@@ -9,6 +9,7 @@ import type {
   LinkedTeacher,
   LoginPayload,
   ManualScheduleEntryInput,
+  PlatformDirectorInviteAudit,
   PlatformSchoolSummary,
   SaveClassGroupPayload,
   SchoolInviteSummary,
@@ -17,6 +18,7 @@ import type {
   SubjectDetail,
   TeacherChangeRequest,
   TeacherCommitment,
+  TeacherTimetableResponse,
 } from '../types/auth.types';
 
 export const authApi = {
@@ -99,6 +101,20 @@ export const authApi = {
         body: { targetEmail: targetEmail || null, expiresInDays },
       },
     );
+  },
+
+  listPlatformDirectorInvites(token: string): Promise<PlatformDirectorInviteAudit[]> {
+    return apiRequest<PlatformDirectorInviteAudit[]>('/api/v1/platform/director-invites', {
+      method: 'GET',
+      token,
+    });
+  },
+
+  revokePlatformDirectorInvite(token: string, inviteId: string): Promise<boolean> {
+    return apiRequest<boolean>(`/api/v1/platform/director-invites/${inviteId}`, {
+      method: 'DELETE',
+      token,
+    });
   },
 
   // --- Gestão da Escola (Diretor / Supervisor) ---
@@ -258,6 +274,14 @@ export const authApi = {
         body: { entries },
       },
     );
+  },
+
+  // --- Agenda Consolidada do Professor ---
+  getMyTimetable(token: string): Promise<TeacherTimetableResponse> {
+    return apiRequest<TeacherTimetableResponse>('/api/v1/scheduling/my-timetable', {
+      method: 'GET',
+      token,
+    });
   },
 
   // --- Impedimentos dos Professores e Solicitações de Alteração ---

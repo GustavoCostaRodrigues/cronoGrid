@@ -14,10 +14,12 @@ import {
   exportClassSchedulesPdf,
   type PdfScheduleInput,
 } from '@/modules/scheduling/utils/schedulePdfReport';
+import { TeacherClassCalendar } from '@/modules/catalog/components/TeacherClassCalendar';
 import type {
   BreakWindow,
   ClassGroupDayOverride,
   ClassGroupDetail,
+  ClassScheduleResponse,
   SaveClassGroupPayload,
   SubjectDetail,
 } from '@/modules/identity/types/auth.types';
@@ -32,6 +34,146 @@ const DAYS = [
   { id: 5, short: 'Sex', full: 'Sexta-feira' },
   { id: 6, short: 'Sáb', full: 'Sábado' },
 ];
+
+type EducationLevelKey =
+  | 'EM'
+  | 'EF1'
+  | 'EF2'
+  | 'INFANTIL'
+  | 'EJA_EF'
+  | 'EJA_EM'
+  | 'TECNICO';
+
+type ShiftName = 'Matutino' | 'Vespertino' | 'Noturno' | 'Integral';
+
+interface EducationLevelConfig {
+  key: EducationLevelKey;
+  label: string;
+  abbr: string;
+  unitLabel: string; // "Ano" | "Período" | "Etapa" | "Módulo"
+  ordinalSuffix: 'º' | 'ª';
+  years: number[];
+}
+
+const EDUCATION_LEVELS: EducationLevelConfig[] = [
+  {
+    key: 'INFANTIL',
+    label: 'Educação Infantil (Ed. Infantil)',
+    abbr: 'Ed. Infantil',
+    unitLabel: 'Período',
+    ordinalSuffix: 'º',
+    years: [1, 2, 3, 4, 5],
+  },
+  {
+    key: 'EF1',
+    label: 'Ensino Fundamental I (E.F. I)',
+    abbr: 'E.F. I',
+    unitLabel: 'Ano',
+    ordinalSuffix: 'º',
+    years: [1, 2, 3, 4, 5],
+  },
+  {
+    key: 'EF2',
+    label: 'Ensino Fundamental II (E.F. II)',
+    abbr: 'E.F. II',
+    unitLabel: 'Ano',
+    ordinalSuffix: 'º',
+    years: [6, 7, 8, 9],
+  },
+  {
+    key: 'EM',
+    label: 'Ensino Médio (E.M.)',
+    abbr: 'E.M.',
+    unitLabel: 'Ano',
+    ordinalSuffix: 'º',
+    years: [1, 2, 3],
+  },
+  {
+    key: 'EJA_EF',
+    label: 'EJA — Fundamental (EJA Fund.)',
+    abbr: 'EJA Fund.',
+    unitLabel: 'Etapa',
+    ordinalSuffix: 'ª',
+    years: [1, 2, 3, 4],
+  },
+  {
+    key: 'EJA_EM',
+    label: 'EJA — Ensino Médio (EJA E.M.)',
+    abbr: 'EJA E.M.',
+    unitLabel: 'Etapa',
+    ordinalSuffix: 'ª',
+    years: [1, 2, 3],
+  },
+  {
+    key: 'TECNICO',
+    label: 'Ensino Técnico (Técnico)',
+    abbr: 'Técnico',
+    unitLabel: 'Módulo',
+    ordinalSuffix: 'º',
+    years: [1, 2, 3, 4],
+  },
+];
+
+const SHIFT_OPTIONS: { value: ShiftName; label: string }[] = [
+  { value: 'Matutino', label: 'Matutino' },
+  { value: 'Vespertino', label: 'Vespertino' },
+  { value: 'Noturno', label: 'Noturno' },
+  { value: 'Integral', label: 'Integral (Manhã e Tarde)' },
+];
+
+const SECTION_LETTERS = ['', 'A', 'B', 'C', 'D', 'E', 'F'];
+
+function getLevelConfig(key: EducationLevelKey): EducationLevelConfig {
+  return EDUCATION_LEVELS.find((l) => l.key === key) ?? EDUCATION_LEVELS[3];
+}
+
+function composeClassGroupName(
+  year: number,
+  sectionLetter: string,
+  levelKey: EducationLevelKey,
+  shift: ShiftName,
+): string {
+  const cfg = getLevelConfig(levelKey);
+  const sectionPart = sectionLetter ? ` ${sectionLetter}` : '';
+  return `${year}${cfg.ordinalSuffix} ${cfg.unitLabel}${sectionPart} ${cfg.abbr} - ${shift}`;
+}
+
+function parseClassGroupName(rawName: string): {
+  year: number;
+  sectionLetter: string;
+  levelKey: EducationLevelKey;
+  shift: ShiftName;
+} {
+  const trimmed = rawName.trim();
+  const lower = trimmed.toLowerCase();
+  const matchedShift: ShiftName =
+    SHIFT_OPTIONS.find((s) => lower.endsWith(s.value.toLowerCase()))?.value ?? 'Matutino';
+
+  // Ordena por sigla mais específica primeiro (ex.: E.F. II antes de E.F. I; EJA E.M. antes de E.M.)
+  const orderedLevels = [...EDUCATION_LEVELS].sort((a, b) => b.abbr.length - a.abbr.length);
+
+  const matchedLevel =
+    orderedLevels.find((l) => lower.includes(l.abbr.toLowerCase())) ??
+    (lower.includes('médio') || lower.includes('medio')
+      ? getLevelConfig('EM')
+      : lower.includes('infantil')
+        ? getLevelConfig('INFANTIL')
+        : getLevelConfig('EM'));
+
+  const numMatch = trimmed.match(/^(\d{1,2})/);
+  const parsedNum = numMatch ? Number(numMatch[1]) : matchedLevel.years[0];
+  const safeYear = matchedLevel.years.includes(parsedNum) ? parsedNum : matchedLevel.years[0];
+
+  const letterMatch = trimmed.match(/^\d{1,2}[ºª]?\s+(?:Ano|Período|Etapa|Módulo)\s+([A-F])\b/i);
+  const sectionLetter = letterMatch ? letterMatch[1].toUpperCase() : '';
+
+  return {
+    year: safeYear,
+    sectionLetter,
+    levelKey: matchedLevel.key,
+    shift: matchedShift,
+  };
+}
 
 type OverrideMode = 'EXTEND' | 'REPLACE';
 
@@ -123,46 +265,24 @@ function resolveOverrideWindow(
   };
 }
 
-function describeOverride(
-  ov: ClassGroupDayOverride,
-  defaultStart: string,
-  defaultEnd: string,
-  defaultDuration: number,
-): { badge: string; detail: string } {
-  const dur = ov.lessonDurationMinutes ?? defaultDuration;
-  const ovStart = parseMinutes(ov.startTime);
-  const ovEnd = parseMinutes(ov.endTime);
-  const defStart = parseMinutes(defaultStart);
-  const defEnd = parseMinutes(defaultEnd);
-
-  if (ovStart === defStart && ovEnd > defEnd && dur > 0 && (ovEnd - defEnd) % dur === 0) {
-    const extra = (ovEnd - defEnd) / dur;
-    return {
-      badge: `+${extra} aula${extra > 1 ? 's' : ''} extra${extra > 1 ? 's' : ''}`,
-      detail: `${ov.startTime}–${ov.endTime} (turno estendido)`,
-    };
-  }
-
-  return {
-    badge: 'Horário personalizado',
-    detail: `${ov.startTime}–${ov.endTime}${ov.lessonDurationMinutes ? ` · ${ov.lessonDurationMinutes} min/aula` : ''}`,
-  };
-}
-
 interface ClassGroupsPageProps {
   token: string;
   canManage: boolean;
   schoolName?: string;
+  currentUserId?: string;
 }
 
 export function ClassGroupsPage({
   token,
   canManage,
   schoolName = 'Instituição',
+  currentUserId = '',
 }: ClassGroupsPageProps) {
   const [loading, setLoading] = useState(true);
   const [groups, setGroups] = useState<ClassGroupDetail[]>([]);
   const [subjects, setSubjects] = useState<SubjectDetail[]>([]);
+  const [schedulesByGroup, setSchedulesByGroup] = useState<Record<string, ClassScheduleResponse>>({});
+  const [loadingScheduleIds, setLoadingScheduleIds] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [pdfMessage, setPdfMessage] = useState<string | null>(null);
@@ -170,10 +290,41 @@ export function ClassGroupsPage({
   const [exportingGroupId, setExportingGroupId] = useState<string | null>(null);
   const accordion = useAccordionState(false);
 
+  const ensureGroupScheduleLoaded = useCallback(
+    async (groupId: string, force = false) => {
+      if ((!force && schedulesByGroup[groupId]) || loadingScheduleIds[groupId]) return;
+      setLoadingScheduleIds((prev) => ({ ...prev, [groupId]: true }));
+      try {
+        const data = await authApi.getClassSchedule(token, groupId);
+        setSchedulesByGroup((prev) => ({ ...prev, [groupId]: data }));
+      } catch (err) {
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : 'Erro ao carregar o calendário semanal da turma.',
+        );
+      } finally {
+        setLoadingScheduleIds((prev) => ({ ...prev, [groupId]: false }));
+      }
+    },
+    [token, schedulesByGroup, loadingScheduleIds],
+  );
+
+  function handleToggleAccordion(groupId: string) {
+    const willOpen = !accordion.isOpen(groupId);
+    accordion.toggle(groupId);
+    if (willOpen) {
+      void ensureGroupScheduleLoaded(groupId);
+    }
+  }
+
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const [name, setName] = useState('');
+  const [classYear, setClassYear] = useState<number>(3);
+  const [classSection, setClassSection] = useState<string>('');
+  const [educationLevel, setEducationLevel] = useState<EducationLevelKey>('EM');
+  const [classShift, setClassShift] = useState<ShiftName>('Matutino');
   const [schoolDays, setSchoolDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [defaultStartTime, setDefaultStartTime] = useState('07:00');
   const [defaultEndTime, setDefaultEndTime] = useState('11:30');
@@ -208,7 +359,10 @@ export function ClassGroupsPage({
 
   function openCreateModal() {
     setEditingId(null);
-    setName('');
+    setEducationLevel('EM');
+    setClassYear(1);
+    setClassSection('');
+    setClassShift('Matutino');
     setSchoolDays([1, 2, 3, 4, 5]);
     setDefaultStartTime('07:00');
     setDefaultEndTime('11:30');
@@ -222,7 +376,11 @@ export function ClassGroupsPage({
 
   function openEditModal(group: ClassGroupDetail) {
     setEditingId(group.id);
-    setName(group.name);
+    const parsed = parseClassGroupName(group.name);
+    setEducationLevel(parsed.levelKey);
+    setClassYear(parsed.year);
+    setClassSection(parsed.sectionLetter);
+    setClassShift(parsed.shift);
     setSchoolDays([...group.schoolDays]);
     setDefaultStartTime(group.defaultStartTime);
     setDefaultEndTime(group.defaultEndTime);
@@ -330,6 +488,51 @@ export function ClassGroupsPage({
     });
   }
 
+  const activeLevelConfig = useMemo(() => getLevelConfig(educationLevel), [educationLevel]);
+
+  const generatedName = useMemo(
+    () => composeClassGroupName(classYear, classSection, educationLevel, classShift),
+    [classYear, classSection, educationLevel, classShift],
+  );
+
+  function applyShiftSchedulePreset(nextShift: ShiftName) {
+    if (editingId) return;
+    if (nextShift === 'Matutino') {
+      setDefaultStartTime('07:00');
+      setDefaultEndTime('11:30');
+      setBreaks([{ label: 'Intervalo', startTime: '09:30', endTime: '09:50' }]);
+    } else if (nextShift === 'Vespertino') {
+      setDefaultStartTime('13:00');
+      setDefaultEndTime('17:30');
+      setBreaks([{ label: 'Intervalo', startTime: '15:30', endTime: '15:50' }]);
+    } else if (nextShift === 'Noturno') {
+      setDefaultStartTime('19:00');
+      setDefaultEndTime('22:30');
+      setBreaks([{ label: 'Intervalo', startTime: '20:40', endTime: '20:55' }]);
+    } else if (nextShift === 'Integral') {
+      setDefaultStartTime('07:30');
+      setDefaultEndTime('16:20');
+      setBreaks([
+        { label: 'Intervalo Manhã', startTime: '09:10', endTime: '09:30' },
+        { label: 'Almoço', startTime: '12:00', endTime: '13:30' },
+        { label: 'Intervalo Tarde', startTime: '15:10', endTime: '15:30' },
+      ]);
+    }
+  }
+
+  function handleEducationLevelChange(nextKey: EducationLevelKey) {
+    const cfg = getLevelConfig(nextKey);
+    setEducationLevel(nextKey);
+    if (!cfg.years.includes(classYear)) {
+      setClassYear(cfg.years[0]);
+    }
+  }
+
+  function handleShiftChange(nextShift: ShiftName) {
+    setClassShift(nextShift);
+    applyShiftSchedulePreset(nextShift);
+  }
+
   const parsedDuration = Math.max(15, Number(lessonDuration) || 50);
 
   const modalCapacitySummary = useMemo(() => {
@@ -365,6 +568,16 @@ export function ClassGroupsPage({
     e.preventDefault();
     setModalError(null);
 
+    const duplicate = groups.find(
+      (g) => g.id !== editingId && g.name.trim().toLowerCase() === generatedName.toLowerCase(),
+    );
+    if (duplicate) {
+      setModalError(
+        `Já existe uma turma cadastrada como "${generatedName}". Caso haja mais de uma turma no mesmo ano e turno, selecione uma identificação (A, B, C...).`,
+      );
+      return;
+    }
+
     const normalizedOverrides: ClassGroupDayOverride[] = dayOverrides.map((ov) => {
       const win = resolveOverrideWindow(ov, defaultStartTime, defaultEndTime, parsedDuration);
       return {
@@ -377,7 +590,7 @@ export function ClassGroupsPage({
     });
 
     const payload: SaveClassGroupPayload = {
-      name: name.trim(),
+      name: generatedName,
       schoolDays,
       defaultStartTime,
       defaultEndTime,
@@ -392,8 +605,19 @@ export function ClassGroupsPage({
 
     setIsSaving(true);
     try {
-      if (editingId) await authApi.updateClassGroup(token, editingId, payload);
-      else await authApi.createClassGroup(token, payload);
+      if (editingId) {
+        await authApi.updateClassGroup(token, editingId, payload);
+        setSchedulesByGroup((prev) => {
+          const next = { ...prev };
+          delete next[editingId];
+          return next;
+        });
+        if (accordion.isOpen(editingId)) {
+          void ensureGroupScheduleLoaded(editingId, true);
+        }
+      } else {
+        await authApi.createClassGroup(token, payload);
+      }
       setEditorOpen(false);
       await loadData();
     } catch (err) {
@@ -426,9 +650,16 @@ export function ClassGroupsPage({
         );
         return;
       }
+      const filteredSchedule =
+        !canManage && currentUserId
+          ? {
+              ...schedule,
+              entries: schedule.entries.filter((e) => e.teacherUserId === currentUserId),
+            }
+          : schedule;
       await exportClassSchedulesPdf({
         schoolName,
-        items: [{ schedule, groupDetail: group }],
+        items: [{ schedule: filteredSchedule, groupDetail: group }],
       });
       setPdfMessage(`PDF da turma "${group.name}" baixado com sucesso.`);
     } catch (err) {
@@ -455,9 +686,19 @@ export function ClassGroupsPage({
         }),
       );
 
-      const ready: PdfScheduleInput[] = settled.filter(
-        (item) => item.schedule.hasSchedule && item.schedule.entries.length > 0,
-      );
+      const ready: PdfScheduleInput[] = settled
+        .filter((item) => item.schedule.hasSchedule && item.schedule.entries.length > 0)
+        .map((item) =>
+          !canManage && currentUserId
+            ? {
+                ...item,
+                schedule: {
+                  ...item.schedule,
+                  entries: item.schedule.entries.filter((e) => e.teacherUserId === currentUserId),
+                },
+              }
+            : item,
+        );
 
       if (ready.length === 0) {
         setError(
@@ -545,12 +786,18 @@ export function ClassGroupsPage({
             <div className="swiss-accordion">
               {paged.map((group) => {
                 const totalLessons = group.subjects.reduce((acc, s) => acc + s.weeklyLessons, 0);
+                const cachedSchedule = schedulesByGroup[group.id] ?? null;
+                const myLessonsCount =
+                  cachedSchedule && currentUserId
+                    ? cachedSchedule.entries.filter((e) => e.teacherUserId === currentUserId).length
+                    : null;
+
                 return (
                   <AccordionItem
                     key={group.id}
                     id={group.id}
                     isOpen={accordion.isOpen(group.id)}
-                    onToggle={accordion.toggle}
+                    onToggle={handleToggleAccordion}
                     title={group.name}
                     subtitle={
                       <span>
@@ -561,87 +808,73 @@ export function ClassGroupsPage({
                       </span>
                     }
                     trailing={
-                      <>
-                        {group.dayOverrides.length > 0 && (
-                          <StatusBadge variant="warning">
-                            <span className="mono">{group.dayOverrides.length} extraord.</span>
+                      canManage ? (
+                        <>
+                          {group.dayOverrides.length > 0 && (
+                            <StatusBadge variant="warning">
+                              <span className="mono">{group.dayOverrides.length} extraord.</span>
+                            </StatusBadge>
+                          )}
+                          <StatusBadge variant="neutral">
+                            <span className="mono">
+                              {group.subjects.length} mat. · {totalLessons} aulas/sem
+                            </span>
                           </StatusBadge>
-                        )}
-                        <StatusBadge variant="neutral">
+                        </>
+                      ) : myLessonsCount !== null ? (
+                        <StatusBadge variant={myLessonsCount > 0 ? 'success' : 'neutral'}>
                           <span className="mono">
-                            {group.subjects.length} mat. · {totalLessons} aulas/sem
+                            {myLessonsCount} {myLessonsCount === 1 ? 'aula sua' : 'aulas suas'}
                           </span>
                         </StatusBadge>
-                      </>
+                      ) : (
+                        <StatusBadge variant="neutral">Ver calendário</StatusBadge>
+                      )
                     }
                   >
-                    <div className="swiss-accordion__meta-grid">
-                      <div className="swiss-accordion__meta-block">
-                        <span className="eyebrow">Dias letivos</span>
-                        <span className="swiss-accordion__meta-value">
-                          {group.schoolDays.map(dayFull).join(', ')}
-                        </span>
-                      </div>
-                      <div className="swiss-accordion__meta-block">
-                        <span className="eyebrow">Horário padrão</span>
-                        <span className="swiss-accordion__meta-value mono">
-                          {group.defaultStartTime} às {group.defaultEndTime} ({group.lessonDurationMinutes}{' '}
-                          min/aula)
-                        </span>
-                      </div>
-                      <div className="swiss-accordion__meta-block">
-                        <span className="eyebrow">Intervalos</span>
-                        <span className="swiss-accordion__meta-value mono">
-                          {group.breaks.length === 0
-                            ? '--'
-                            : group.breaks.map((b) => `${b.label} ${b.startTime}–${b.endTime}`).join(', ')}
-                        </span>
-                      </div>
-                    </div>
-
-                    {group.dayOverrides.length > 0 && (
-                      <div className="sub-panel">
-                        <span className="eyebrow">Horários extraordinários e aulas extras</span>
-                        <div className="audit-list">
-                          {group.dayOverrides.map((ov) => {
-                            const info = describeOverride(
-                              ov,
-                              group.defaultStartTime,
-                              group.defaultEndTime,
-                              group.lessonDurationMinutes,
-                            );
-                            return (
-                              <div key={ov.dayOfWeek} className="audit-item">
-                                <div className="inline-actions">
-                                  <strong>{dayFull(ov.dayOfWeek)}</strong>
-                                  <StatusBadge variant="warning">{info.badge}</StatusBadge>
-                                </div>
-                                <span className="mono">{info.detail}</span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="sub-panel">
-                      <span className="eyebrow">
-                        Matérias vinculadas ({group.subjects.length} · {totalLessons} aulas/sem)
-                      </span>
-                      {group.subjects.length === 0 ? (
-                        <span className="empty-val">Nenhuma matéria vinculada</span>
-                      ) : (
-                        <div className="tag-list">
-                          {group.subjects.map((sub) => (
-                            <span key={sub.subjectId} className="tag-chip">
-                              <strong className="mono">{sub.subjectCode}</strong>
-                              <span>{sub.subjectName}</span>
-                              <span className="mono muted-text">({sub.weeklyLessons}x)</span>
+                    {canManage ? (
+                      <>
+                        <div className="swiss-accordion__meta-grid">
+                          <div className="swiss-accordion__meta-block">
+                            <span className="eyebrow">Dias letivos</span>
+                            <span className="swiss-accordion__meta-value">
+                              {group.schoolDays.map(dayFull).join(', ')}
                             </span>
-                          ))}
+                          </div>
+                          <div className="swiss-accordion__meta-block">
+                            <span className="eyebrow">Horário padrão</span>
+                            <span className="swiss-accordion__meta-value mono">
+                              {group.defaultStartTime} às {group.defaultEndTime} ({group.lessonDurationMinutes}{' '}
+                              min/aula)
+                            </span>
+                          </div>
+                          <div className="swiss-accordion__meta-block">
+                            <span className="eyebrow">Intervalos</span>
+                            <span className="swiss-accordion__meta-value mono">
+                              {group.breaks.length === 0
+                                ? '--'
+                                : group.breaks.map((b) => `${b.label} ${b.startTime}–${b.endTime}`).join(', ')}
+                            </span>
+                          </div>
                         </div>
-                      )}
-                    </div>
+
+                        <TeacherClassCalendar
+                          group={group}
+                          schedule={cachedSchedule}
+                          loading={Boolean(loadingScheduleIds[group.id])}
+                          currentUserId={currentUserId}
+                          mode="full"
+                        />
+                      </>
+                    ) : (
+                      <TeacherClassCalendar
+                        group={group}
+                        schedule={cachedSchedule}
+                        loading={Boolean(loadingScheduleIds[group.id])}
+                        currentUserId={currentUserId}
+                        mode="teacher"
+                      />
+                    )}
 
                     <div className="swiss-accordion__footer">
                       <span className="muted-text">
@@ -728,14 +961,108 @@ export function ClassGroupsPage({
             <div className="swiss-modal__body">
               {modalError && <Alert variant="error">{modalError}</Alert>}
 
-              <InputField
-                id="cg-name"
-                label="Nome da turma"
-                placeholder="Ex.: 3º Ano E.M. — Matutino"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
+              {/* Identificação Padronizada da Turma (Ano + Nível de Ensino + Turno + Letra opcional) */}
+              <div className="sub-panel">
+                <div className="sub-panel__head">
+                  <span className="eyebrow">Identificação padronizada da turma</span>
+                  <span className="code-badge">{generatedName}</span>
+                </div>
+
+                <div className="form-grid-4">
+                  <div className="ui-field">
+                    <label htmlFor="cg-level" className="ui-label">
+                      Nível de ensino
+                    </label>
+                    <select
+                      id="cg-level"
+                      className="ui-input"
+                      value={educationLevel}
+                      onChange={(e) =>
+                        handleEducationLevelChange(e.target.value as EducationLevelKey)
+                      }
+                    >
+                      {EDUCATION_LEVELS.map((lvl) => (
+                        <option key={lvl.key} value={lvl.key}>
+                          {lvl.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="ui-field">
+                    <label htmlFor="cg-year" className="ui-label">
+                      {activeLevelConfig.unitLabel}
+                    </label>
+                    <select
+                      id="cg-year"
+                      className="ui-input mono"
+                      value={classYear}
+                      onChange={(e) => setClassYear(Number(e.target.value))}
+                    >
+                      {activeLevelConfig.years.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                          {activeLevelConfig.ordinalSuffix} {activeLevelConfig.unitLabel}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="ui-field">
+                    <label htmlFor="cg-shift" className="ui-label">
+                      Turno
+                    </label>
+                    <select
+                      id="cg-shift"
+                      className="ui-input"
+                      value={classShift}
+                      onChange={(e) => handleShiftChange(e.target.value as ShiftName)}
+                    >
+                      {SHIFT_OPTIONS.map((shift) => (
+                        <option key={shift.value} value={shift.value}>
+                          {shift.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="ui-field">
+                    <label htmlFor="cg-section" className="ui-label">
+                      Turma (opcional)
+                    </label>
+                    <select
+                      id="cg-section"
+                      className="ui-input mono"
+                      value={classSection}
+                      onChange={(e) => setClassSection(e.target.value)}
+                    >
+                      {SECTION_LETTERS.map((letter) => (
+                        <option key={letter || 'unica'} value={letter}>
+                          {letter ? `Turma ${letter}` : 'Única (sem letra)'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    padding: '8px 11px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--control-stroke)',
+                    backgroundColor: 'var(--card-bg)',
+                  }}
+                >
+                  <span className="eyebrow">Nome gerado automaticamente</span>
+                  <strong style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>
+                    {generatedName}
+                  </strong>
+                </div>
+              </div>
 
               <div className="ui-field">
                 <span className="ui-label">Dias letivos padrão</span>

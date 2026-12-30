@@ -17,6 +17,8 @@ public interface IPlatformAdminService
     Task<Result<PlatformSchoolSummaryDto>> CreateSchoolAsync(ITenantContext ctx, CreateSchoolRequest request, CancellationToken ct);
     Task<Result<PlatformSchoolSummaryDto>> UpdateSchoolStatusAsync(ITenantContext ctx, Guid schoolId, UpdateSchoolStatusRequest request, CancellationToken ct);
     Task<Result<CreatedInviteResponse>> CreateDirectorInviteAsync(ITenantContext ctx, Guid schoolId, CreateDirectorInviteRequest request, CancellationToken ct);
+    Task<Result<IReadOnlyList<PlatformDirectorInviteAuditDto>>> ListDirectorInvitesAsync(ITenantContext ctx, CancellationToken ct);
+    Task<Result<bool>> RevokeDirectorInviteAsync(ITenantContext ctx, Guid inviteId, CancellationToken ct);
 }
 
 /// <summary>
@@ -199,6 +201,109 @@ public sealed partial class PlatformAdminService(
             InvitePath: $"/convite/{rawToken}"));
     }
 
+    public async Task<Result<IReadOnlyList<PlatformDirectorInviteAuditDto>>> ListDirectorInvitesAsync(
+        ITenantContext ctx,
+        CancellationToken ct)
+    {
+        var guard = await EnsureActivePlatformAdminAsync(ctx, ct);
+        if (!guard.IsSuccess)
+            return Result<IReadOnlyList<PlatformDirectorInviteAuditDto>>.Failure(guard.Error!);
+
+        // Escopo estrito Zero-Trust: consulta apenas links de Diretor emitidos pela plataforma
+        var invitesTask = supabase.GetAsync<List<DirectorInviteAuditRow>>(
+            "tenant_invites?target_role=eq.Director&select=id,tenant_id,target_email,max_uses,uses_count,expires_at,revoked_at,created_by_user_id,created_at&order=created_at.desc", ct);
+        var tenantsTask = supabase.GetAsync<List<TenantMiniRow>>(
+            "tenants?select=id,name", ct);
+
+        await Task.WhenAll(invitesTask, tenantsTask);
+
+        if (!invitesTask.Result.IsSuccess)
+            return Result<IReadOnlyList<PlatformDirectorInviteAuditDto>>.Failure(new ApiError("QUERY_FAILED", "Erro ao consultar auditoria de links.", 502));
+
+        var invites = invitesTask.Result.Data ?? [];
+        if (invites.Count == 0)
+            return Result<IReadOnlyList<PlatformDirectorInviteAuditDto>>.Success([]);
+
+        var schoolNames = (tenantsTask.Result.Data ?? []).ToDictionary(t => t.Id, t => t.Name);
+
+        var inviteIdsCsv = string.Join(",", invites.Select(i => i.Id));
+        var usagesResp = await supabase.GetAsync<List<DirectorInviteUsageRow>>(
+            $"tenant_invite_usages?invite_id=in.({inviteIdsCsv})&select=invite_id,user_id,used_at&order=used_at.desc", ct);
+        var usageRows = usagesResp.IsSuccess ? usagesResp.Data ?? [] : [];
+
+        var allUserIds = invites
+            .Select(i => i.CreatedByUserId)
+            .Concat(usageRows.Select(u => u.UserId))
+            .Distinct()
+            .ToList();
+
+        var namesMap = new Dictionary<Guid, string>();
+        if (allUserIds.Count > 0)
+        {
+            var usersResp = await supabase.GetAsync<List<UserMiniRow>>(
+                $"users?id=in.({string.Join(",", allUserIds)})&select=id,full_name", ct);
+            foreach (var u in usersResp.Data ?? [])
+                namesMap[u.Id] = u.FullName;
+        }
+
+        var emailsMap = await supabase.AdminGetUserEmailsAsync(allUserIds, ct);
+
+        var usagesByInvite = usageRows
+            .GroupBy(u => u.InviteId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<InviteUsageDto>)g
+                    .Select(u => new InviteUsageDto(
+                        u.UserId,
+                        namesMap.GetValueOrDefault(u.UserId, "Diretor"),
+                        emailsMap.GetValueOrDefault(u.UserId, string.Empty),
+                        u.UsedAt))
+                    .ToList());
+
+        var now = DateTimeOffset.UtcNow;
+        var list = invites
+            .Select(i => new PlatformDirectorInviteAuditDto(
+                i.Id,
+                i.TenantId,
+                schoolNames.GetValueOrDefault(i.TenantId, "Escola"),
+                i.TargetEmail,
+                i.MaxUses,
+                i.UsesCount,
+                i.ExpiresAt,
+                i.RevokedAt,
+                i.RevokedAt is null && i.ExpiresAt > now && i.UsesCount < i.MaxUses,
+                i.CreatedAt,
+                new InviteCreatorDto(
+                    i.CreatedByUserId,
+                    namesMap.GetValueOrDefault(i.CreatedByUserId, "Administrador"),
+                    emailsMap.GetValueOrDefault(i.CreatedByUserId, string.Empty)),
+                usagesByInvite.GetValueOrDefault(i.Id, [])))
+            .ToList();
+
+        return Result<IReadOnlyList<PlatformDirectorInviteAuditDto>>.Success(list);
+    }
+
+    public async Task<Result<bool>> RevokeDirectorInviteAsync(
+        ITenantContext ctx,
+        Guid inviteId,
+        CancellationToken ct)
+    {
+        var guard = await EnsureActivePlatformAdminAsync(ctx, ct);
+        if (!guard.IsSuccess)
+            return Result<bool>.Failure(guard.Error!);
+
+        var resp = await supabase.PatchAsync<List<InviteRow>>(
+            $"tenant_invites?id=eq.{inviteId}&target_role=eq.Director",
+            new { revoked_at = DateTimeOffset.UtcNow },
+            returnRepresentation: true,
+            ct);
+
+        if (!resp.IsSuccess || resp.Data is not { Count: > 0 })
+            return Result<bool>.Failure(new ApiError("INVITE_NOT_FOUND", "Link de convite não encontrado.", 404));
+
+        return Result<bool>.Success(true);
+    }
+
     private async Task<Result<bool>> EnsureActivePlatformAdminAsync(ITenantContext ctx, CancellationToken ct)
     {
         if (!ctx.IsPlatformAdmin || ctx.UserId is null)
@@ -267,5 +372,33 @@ public sealed partial class PlatformAdminService(
         [property: JsonPropertyName("target_email")] string? TargetEmail,
         [property: JsonPropertyName("max_uses")] int MaxUses,
         [property: JsonPropertyName("expires_at")] DateTimeOffset ExpiresAt
+    );
+
+    private sealed record TenantMiniRow(
+        [property: JsonPropertyName("id")] Guid Id,
+        [property: JsonPropertyName("name")] string Name
+    );
+
+    private sealed record UserMiniRow(
+        [property: JsonPropertyName("id")] Guid Id,
+        [property: JsonPropertyName("full_name")] string FullName
+    );
+
+    private sealed record DirectorInviteAuditRow(
+        [property: JsonPropertyName("id")] Guid Id,
+        [property: JsonPropertyName("tenant_id")] Guid TenantId,
+        [property: JsonPropertyName("target_email")] string? TargetEmail,
+        [property: JsonPropertyName("max_uses")] int MaxUses,
+        [property: JsonPropertyName("uses_count")] int UsesCount,
+        [property: JsonPropertyName("expires_at")] DateTimeOffset ExpiresAt,
+        [property: JsonPropertyName("revoked_at")] DateTimeOffset? RevokedAt,
+        [property: JsonPropertyName("created_by_user_id")] Guid CreatedByUserId,
+        [property: JsonPropertyName("created_at")] DateTimeOffset CreatedAt
+    );
+
+    private sealed record DirectorInviteUsageRow(
+        [property: JsonPropertyName("invite_id")] Guid InviteId,
+        [property: JsonPropertyName("user_id")] Guid UserId,
+        [property: JsonPropertyName("used_at")] DateTimeOffset UsedAt
     );
 }

@@ -11,10 +11,9 @@ import { ClassGroupsPage } from '@/modules/catalog/pages/ClassGroupsPage';
 import { SubjectsPage } from '@/modules/catalog/pages/SubjectsPage';
 import { InvitesPage } from '@/modules/access/pages/InvitesPage';
 import { MembersPage } from '@/modules/access/pages/MembersPage';
-import { TeacherSubjectsPage } from '@/modules/teacher/pages/TeacherSubjectsPage';
-import { TeacherCommitmentsPage } from '@/modules/teacher/pages/TeacherCommitmentsPage';
+import { TeacherProfilePage } from '@/modules/teacher/pages/TeacherProfilePage';
 import { SchedulesPage } from '@/modules/scheduling/pages/SchedulesPage';
-import { ManagementCommitmentsPage } from '@/modules/scheduling/pages/ManagementCommitmentsPage';
+import { ChangeRequestsPage } from '@/modules/scheduling/pages/ChangeRequestsPage';
 
 function extractInviteToken(pathname: string): string | null {
   const match = pathname.match(/^\/convite\/([^/]+)\/?$/);
@@ -66,15 +65,15 @@ function AuthenticatedRoutes({
       );
     }
 
-    if (pathname === '/impedimentos') {
+    if (pathname === '/solicitacoes' || pathname === '/impedimentos') {
       return (
         <AppShell
-          currentPath="/impedimentos"
+          currentPath="/solicitacoes"
           onNavigate={onNavigate}
-          title="Impedimentos e Aprovações"
-          subtitle="Solicitações de alteração de professores e horários indisponíveis da equipe"
+          title="Solicitações"
+          subtitle="Aprovação ou recusa justificada de compromissos e matérias dos professores"
         >
-          <ManagementCommitmentsPage token={accessToken} />
+          <ChangeRequestsPage token={accessToken} />
         </AppShell>
       );
     }
@@ -147,19 +146,6 @@ function AuthenticatedRoutes({
     );
   }
 
-  if (pathname === '/impedimentos') {
-    return (
-      <AppShell
-        currentPath="/impedimentos"
-        onNavigate={onNavigate}
-        title="Meus Impedimentos"
-        subtitle="Horários indisponíveis e solicitações de alteração"
-      >
-        <TeacherCommitmentsPage token={accessToken} />
-      </AppShell>
-    );
-  }
-
   if (pathname === '/grades') {
     return (
       <AppShell
@@ -172,6 +158,7 @@ function AuthenticatedRoutes({
           token={accessToken}
           canManage={false}
           schoolName={tenant?.name ?? 'Instituição'}
+          currentUserId={user.id}
           onNavigate={onNavigate}
         />
       </AppShell>
@@ -184,12 +171,13 @@ function AuthenticatedRoutes({
         currentPath="/turmas"
         onNavigate={onNavigate}
         title="Turmas"
-        subtitle="Visualização de horários e disciplinas"
+        subtitle="Calendário semanal das turmas com seus horários de aula"
       >
         <ClassGroupsPage
           token={accessToken}
           canManage={false}
           schoolName={tenant?.name ?? 'Instituição'}
+          currentUserId={user.id}
         />
       </AppShell>
     );
@@ -197,12 +185,16 @@ function AuthenticatedRoutes({
 
   return (
     <AppShell
-      currentPath="/minhas-materias"
+      currentPath="/"
       onNavigate={onNavigate}
-      title="Minhas Matérias"
-      subtitle={tenant?.name ?? 'Área do Professor'}
+      title="Meu Perfil"
+      subtitle={`${tenant?.name ?? 'Área do Professor'} · Agenda semanal, matérias e compromissos`}
     >
-      <TeacherSubjectsPage token={accessToken} subjects={teacherSubjects} />
+      <TeacherProfilePage
+        token={accessToken}
+        currentUserId={user.id}
+        subjects={teacherSubjects}
+      />
     </AppShell>
   );
 }

@@ -14,6 +14,7 @@ public interface ITeacherCommitmentsService
     Task<SchedulingOutcome<TeacherChangeRequestDto>> RequestSubjectsUpdateAsync(ITenantContext ctx, RequestSubjectsUpdateRequest request, CancellationToken ct);
     Task<SchedulingOutcome<IReadOnlyList<TeacherChangeRequestDto>>> ListChangeRequestsAsync(ITenantContext ctx, CancellationToken ct);
     Task<SchedulingOutcome<TeacherChangeRequestDto>> ReviewChangeRequestAsync(ITenantContext ctx, Guid requestId, ReviewChangeRequestInput input, CancellationToken ct);
+    Task<SchedulingOutcome<TeacherTimetableResponse>> GetMyTimetableAsync(ITenantContext ctx, CancellationToken ct);
 }
 
 public sealed class TeacherCommitmentsService(SupabaseApiClient supabase) : ITeacherCommitmentsService
@@ -410,6 +411,49 @@ public sealed class TeacherCommitmentsService(SupabaseApiClient supabase) : ITea
         return SchedulingOutcome<TeacherChangeRequestDto>.Ok(ToDto(updated, names));
     }
 
+    public async Task<SchedulingOutcome<TeacherTimetableResponse>> GetMyTimetableAsync(
+        ITenantContext ctx,
+        CancellationToken ct)
+    {
+        var access = await ResolveMembershipAsync(ctx, ct);
+        if (!access.IsSuccess)
+            return SchedulingOutcome<TeacherTimetableResponse>.Fail(access.ErrorCode!, access.ErrorMessage!, access.StatusCode);
+
+        var tenantId = ctx.TenantId!.Value;
+        var userId = ctx.UserId!.Value;
+
+        var entriesTask = supabase.GetAsync<List<MyTimetableEntryRow>>(
+            $"class_schedule_entries?tenant_id=eq.{tenantId}&teacher_user_id=eq.{userId}&select=class_group_id,subject_id,day_of_week,period_index,start_time,end_time,subject:subjects(name,code)&order=day_of_week.asc,start_time.asc", ct);
+        var groupsTask = supabase.GetAsync<List<ClassGroupMiniRow>>(
+            $"class_groups?tenant_id=eq.{tenantId}&is_active=eq.true&select=id,name", ct);
+
+        await Task.WhenAll(entriesTask, groupsTask);
+
+        if (!entriesTask.Result.IsSuccess)
+            return SchedulingOutcome<TeacherTimetableResponse>.Fail("QUERY_FAILED", "Erro ao consultar sua agenda de aulas.", 502);
+
+        var activeGroups = (groupsTask.Result.Data ?? []).ToDictionary(g => g.Id, g => g.Name);
+
+        var lessons = (entriesTask.Result.Data ?? [])
+            .Where(e => activeGroups.ContainsKey(e.ClassGroupId))
+            .Select(e => new TeacherTimetableLessonDto(
+                e.ClassGroupId,
+                activeGroups[e.ClassGroupId],
+                e.SubjectId,
+                e.Subject?.Name ?? "Disciplina",
+                e.Subject?.Code ?? "DIS",
+                e.DayOfWeek,
+                e.PeriodIndex,
+                ClassSlotCalculator.FormatTime(e.StartTime),
+                ClassSlotCalculator.FormatTime(e.EndTime)))
+            .OrderBy(l => l.DayOfWeek)
+            .ThenBy(l => l.StartTime)
+            .ThenBy(l => l.ClassGroupName)
+            .ToList();
+
+        return SchedulingOutcome<TeacherTimetableResponse>.Ok(new TeacherTimetableResponse(lessons));
+    }
+
     private async Task<string?> ApplyApprovedChangeAsync(Guid tenantId, ChangeRequestRow reqRow, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
@@ -645,4 +689,24 @@ public sealed class TeacherCommitmentsService(SupabaseApiClient supabase) : ITea
 
     private sealed record ProposedSubjectItem(Guid Id, string Name, string Code);
     private sealed record ProposedSubjectsPayload(List<ProposedSubjectItem> Subjects);
+
+    private sealed record ClassGroupMiniRow(
+        [property: JsonPropertyName("id")] Guid Id,
+        [property: JsonPropertyName("name")] string Name
+    );
+
+    private sealed record SubjectMiniRow(
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("code")] string Code
+    );
+
+    private sealed record MyTimetableEntryRow(
+        [property: JsonPropertyName("class_group_id")] Guid ClassGroupId,
+        [property: JsonPropertyName("subject_id")] Guid SubjectId,
+        [property: JsonPropertyName("day_of_week")] int DayOfWeek,
+        [property: JsonPropertyName("period_index")] int PeriodIndex,
+        [property: JsonPropertyName("start_time")] string StartTime,
+        [property: JsonPropertyName("end_time")] string EndTime,
+        [property: JsonPropertyName("subject")] SubjectMiniRow? Subject
+    );
 }
